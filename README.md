@@ -6,7 +6,7 @@ Practical business automation and system integration workflows built with Python
 
 ### 01. Email Lead Pipeline (`01-email-lead-pipeline/`)
 - **Workflow**: Gmail IMAP polling (`mail_watcher.py`) -> Webhook ingestion & SQLite idempotency deduplication -> DeepSeek structured extraction -> Feishu Bitable insertion & conditional high-intent group alerts (`pipeline.py`).
-- **Live Endpoint**: `https://autoflow.de5.net`
+- **Live Endpoint**: `https://autoflow.de5.net/demo`
 
 ### 02. PDF Invoice Arithmetic Auditor (`02-pdf-invoice-auditor/`)
 - **Workflow**: Web upload interface -> PDF text & line-item extraction via DeepSeek -> Deterministic Python arithmetic verification -> Immediate JSON result + Feishu alert on total/line-item mismatch (`auditor.py`).
