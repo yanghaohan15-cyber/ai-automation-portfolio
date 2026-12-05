@@ -1,14 +1,14 @@
 # Business Automation & Integration Portfolio
 
-Business automation and system integration workflows built with Python, the DeepSeek API, Feishu (Lark), Notion, Slack, and Linux services.
+Business automation and system integration workflows built with Python, the DeepSeek API, Lark, Notion, Slack, and Linux services.
 
 ## Projects
 
-### 01. Email Lead Pipeline (`01-email-lead-pipeline/`)
+### 01. AI Inquiry Pipeline Test Console (`01-email-lead-pipeline/`)
 
 Turns incoming inquiry emails into structured records and alerts the team about valuable leads.
 
-Gmail inbox -> `mail_watcher.py` (polls every 30 s) -> webhook (`pipeline.py`) -> SQLite duplicate check -> DeepSeek extracts structured JSON -> Feishu Bitable record -> Feishu group alert
+Gmail inbox -> `mail_watcher.py` (polls every 30 s) -> webhook (`pipeline.py`) -> SQLite duplicate check -> DeepSeek extracts structured JSON -> Lark Base record -> Lark group alert
 
 - Skips old mail on startup, so only new emails are processed.
 - The same event ID is never processed twice (idempotency).
@@ -19,7 +19,7 @@ Gmail inbox -> `mail_watcher.py` (polls every 30 s) -> webhook (`pipeline.py`) -
 
 Checks whether an invoice's stated total matches its line items.
 
-Web upload -> PDF text (pypdf) -> DeepSeek extracts line items -> Python recalculates the total -> JSON result -> Feishu alert on mismatch
+Web upload -> PDF text (pypdf) -> DeepSeek extracts line items -> Python recalculates the total -> JSON result -> Lark alert on mismatch
 
 - The AI only reads the data. The arithmetic is done in plain Python, so the check is deterministic.
 
@@ -38,7 +38,7 @@ Webhook (`POST /webhook/ticket`) -> SQLite SHA-256 idempotency -> DeepSeek extra
 
 Projects 01 and 02 are password protected (contact me through GitHub to request access). Project 03 is an open, rate-limited demo.
 
-- Email pipeline demo page: https://autoflow.de5.net/demo
+- AI Inquiry Pipeline Test Console: https://autoflow.de5.net/demo
 - Invoice auditor: https://invoice.autoflow.de5.net
 - Support triage hub (Web UI): https://autoflow.de5.net/triage/
 - Support triage hub (Swagger API docs): https://autoflow.de5.net/triage/docs
