@@ -29,3 +29,8 @@ B2B and SaaS teams lose revenue and suffer alert fatigue when enterprise leads, 
 1. `python3 -m venv venv && ./venv/bin/pip install -r requirements.txt`
 2. `cp .env.example .env` and fill in `DEEPSEEK_API_KEY`, `NOTION_TOKEN`, `NOTION_DATABASE_ID`, `SLACK_WEBHOOK_URL`, and `WEBHOOK_SECRET`.
 3. `./venv/bin/uvicorn app:app --host 127.0.0.1 --port 5002 --workers 1`
+
+## Security & Known Limitations
+- Public demo endpoint (`/api/demo`) runs in dry-run mode (AI triage and routing run live, without writing to Notion or Slack) and is capped at 15 requests / 10 mins per IP and 50 requests / day globally.
+- Full Notion + Slack integration is restricted to `/webhook/ticket` with a required `X-Webhook-Secret` header.
+- Known limitation: incoming text is passed directly to the LLM without adversarial prompt-injection filtering.

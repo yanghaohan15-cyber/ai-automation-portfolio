@@ -17,6 +17,9 @@ from router_rules import evaluate_route
 from slack_notify import send_slack_alert
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "").strip()
+if not WEBHOOK_SECRET:
+    raise RuntimeError("WEBHOOK_SECRET is missing in .env")
 init_db()
 
 app = FastAPI(
@@ -26,8 +29,9 @@ app = FastAPI(
     root_path="/triage",
 )
 
-# Simple in-memory rate limit for public demo endpoint (15 requests / 10 mins per IP)
+# Public demo limits: 15 requests / 10 mins per IP, and 50 requests / 24 hours globally
 _demo_hits: Dict[str, List[float]] = defaultdict(list)
+_demo_global_hits: List[float] = []
 
 
 class TicketPayload(BaseModel):
@@ -36,72 +40,96 @@ class TicketPayload(BaseModel):
     body: str = Field(..., min_length=5, max_length=5000)
 
 
+def _mask_sender(sender: str) -> str:
+    s = (sender or "").strip()
+    if "@" in s:
+        local, domain = s.split("@", 1)
+        prefix = local[:1] if local else "*"
+        return f"{prefix}***@{domain}"
+    return (s[:1] + "***") if s else "***"
+
+
 def _check_demo_rate_limit(ip: str) -> None:
     now = time.time()
-    window = 600
-    _demo_hits[ip] = [t for t in _demo_hits[ip] if now - t < window]
+    _demo_global_hits[:] = [t for t in _demo_global_hits if now - t < 86400]
+    if len(_demo_global_hits) >= 50:
+        raise HTTPException(status_code=429, detail="Daily public demo quota reached. Try again tomorrow.")
+    _demo_hits[ip] = [t for t in _demo_hits[ip] if now - t < 600]
     if len(_demo_hits[ip]) >= 15:
         raise HTTPException(status_code=429, detail="Demo rate limit reached. Try again in a few minutes.")
+    _demo_global_hits.append(now)
     _demo_hits[ip].append(now)
 
 
-def process_ticket(payload: TicketPayload) -> Dict[str, Any]:
+def process_ticket(payload: TicketPayload, dry_run: bool = False) -> Dict[str, Any]:
     fp = compute_fingerprint(payload.sender, payload.subject, payload.body)
-    existing = get_by_fingerprint(fp)
-    if existing:
-        return {
-            "duplicate": True,
-            "message": "Idempotency check hit: identical ticket already processed.",
-            "record": existing,
-        }
+    if not dry_run:
+        existing = get_by_fingerprint(fp)
+        if existing:
+            return {
+                "duplicate": True,
+                "message": "Idempotency check hit: identical ticket already processed.",
+                "record": existing,
+            }
 
     t0 = time.perf_counter()
     try:
         triage = analyze_ticket(payload.sender, payload.subject, payload.body)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"DeepSeek triage failed: {e}")
+        print(f"[DeepSeek failed] {e}", flush=True)
+        raise HTTPException(status_code=502, detail="AI triage service temporarily unavailable.")
 
     decision = evaluate_route(triage)
 
     notion_url = ""
-    if decision["write_notion"]:
-        try:
-            notion_url = create_notion_ticket(
-                payload.sender, payload.subject, payload.body, triage, decision
-            )
-        except Exception as e:
-            raise HTTPException(status_code=502, detail=f"Notion write failed: {e}")
-
     slack_sent = False
-    if decision["send_slack"]:
-        try:
-            slack_sent = send_slack_alert(
-                payload.sender, payload.subject, triage, decision, notion_url
-            )
-        except Exception as e:
-            raise HTTPException(status_code=502, detail=f"Slack alert failed: {e}")
+    if not dry_run:
+        if decision["write_notion"]:
+            try:
+                notion_url = create_notion_ticket(
+                    payload.sender, payload.subject, payload.body, triage, decision
+                )
+            except Exception as e:
+                print(f"[Notion failed] {e}", flush=True)
+                raise HTTPException(status_code=502, detail="Upstream CRM service temporarily unavailable.")
+
+        if decision["send_slack"]:
+            try:
+                slack_sent = send_slack_alert(
+                    payload.sender, payload.subject, triage, decision, notion_url
+                )
+            except Exception as e:
+                print(f"[Slack failed] {e}", flush=True)
+                slack_sent = False
 
     latency_ms = int((time.perf_counter() - t0) * 1000)
-    record = save_record(
-        {
-            "fingerprint": fp,
-            "sender": payload.sender.strip(),
-            "subject": payload.subject.strip(),
-            "body": payload.body.strip(),
-            "category": triage["category"],
-            "priority": decision["priority"],
-            "sentiment": triage["sentiment"],
-            "language": triage["language"],
-            "summary": triage["summary"],
-            "sla": decision["sla"],
-            "status": decision["status"],
-            "route": decision["route"],
-            "notion_url": notion_url,
-            "slack_sent": slack_sent,
-            "reply_draft": triage["reply_draft"],
-            "latency_ms": latency_ms,
+    record_data = {
+        "fingerprint": fp,
+        "sender": payload.sender.strip(),
+        "subject": payload.subject.strip(),
+        "body": payload.body.strip(),
+        "category": triage["category"],
+        "priority": decision["priority"],
+        "sentiment": triage["sentiment"],
+        "language": triage["language"],
+        "summary": triage["summary"],
+        "sla": decision["sla"],
+        "status": decision["status"],
+        "route": decision["route"],
+        "notion_url": notion_url,
+        "slack_sent": slack_sent,
+        "reply_draft": triage["reply_draft"],
+        "latency_ms": latency_ms,
+    }
+
+    if dry_run:
+        return {
+            "duplicate": False,
+            "message": "Public demo dry-run completed (AI triage & routing ran live; Notion/Slack skipped).",
+            "record": record_data,
         }
-    )
+
+    record = save_record(record_data)
     return {
         "duplicate": False,
         "message": "Ticket processed and routed successfully.",
@@ -119,22 +147,27 @@ def webhook_ticket(
     payload: TicketPayload,
     x_webhook_secret: str = Header(default=""),
 ) -> Dict[str, Any]:
-    expected = os.getenv("WEBHOOK_SECRET", "").strip()
-    if expected and not hmac.compare_digest(x_webhook_secret, expected):
+    if not hmac.compare_digest(x_webhook_secret, WEBHOOK_SECRET):
         raise HTTPException(status_code=401, detail="Invalid X-Webhook-Secret header")
-    return process_ticket(payload)
+    return process_ticket(payload, dry_run=False)
 
 
 @app.post("/api/demo")
 def demo_submit(payload: TicketPayload, request: Request) -> Dict[str, Any]:
-    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "unknown").split(",")[0].strip()
+    xff = request.headers.get("x-forwarded-for", "")
+    ip = xff.split(",")[-1].strip() if xff else (request.client.host if request.client else "unknown")
     _check_demo_rate_limit(ip)
-    return process_ticket(payload)
+    return process_ticket(payload, dry_run=True)
 
 
 @app.get("/api/recent")
 def recent_tickets() -> Dict[str, Any]:
-    return {"items": list_recent(10)}
+    items = list_recent(10)
+    safe_items = [
+        {**item, "sender": _mask_sender(str(item.get("sender", "")))}
+        for item in items
+    ]
+    return {"items": safe_items}
 
 
 DEMO_HTML = """<!DOCTYPE html>
