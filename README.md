@@ -40,8 +40,8 @@ Projects 01 and 02 are password protected (contact me through GitHub to request 
 
 - Email pipeline demo page: https://autoflow.de5.net/demo
 - Invoice auditor: https://invoice.autoflow.de5.net
-- Support triage hub (Web UI): https://triage.autoflow.de5.net
-- Support triage hub (Swagger API docs): https://triage.autoflow.de5.net/docs
+- Support triage hub (Web UI): https://autoflow.de5.net/triage/
+- Support triage hub (Swagger API docs): https://autoflow.de5.net/triage/docs
 
 ## Tech stack
 

@@ -3,8 +3,8 @@
 Part of the **Business Automation & Integration** portfolio.
 
 ## Live Demo
-- Web UI: https://triage.autoflow.de5.net
-- Interactive API Docs (Swagger): https://triage.autoflow.de5.net/docs
+- Web UI: https://autoflow.de5.net/triage/
+- Interactive API Docs (Swagger): https://autoflow.de5.net/triage/docs
 
 ## Problem Solved
 B2B and SaaS teams lose revenue and suffer alert fatigue when enterprise leads, urgent billing failures, and cold spam hit the same inbox. This service automates webhook ingestion, deduplication, intent classification, multilingual reply drafting, and deterministic escalation.

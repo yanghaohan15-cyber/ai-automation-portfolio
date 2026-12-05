@@ -23,6 +23,7 @@ app = FastAPI(
     title="Support & Inquiry Triage Hub",
     description="Business Automation & Integration Portfolio — Project 03 (Webhook -> DeepSeek -> Deterministic Routing -> Notion + Slack)",
     version="1.0.0",
+    root_path="/triage",
 )
 
 # Simple in-memory rate limit for public demo endpoint (15 requests / 10 mins per IP)
@@ -175,7 +176,7 @@ DEMO_HTML = """<!DOCTYPE html>
 <div class="wrap">
   <div class="badge">Business Automation &amp; Integration — Project 03</div>
   <h1>Support &amp; Inquiry Triage Hub</h1>
-  <p class="sub">Webhook Ingestion &rarr; SQLite Idempotency &rarr; DeepSeek Extraction &amp; Multilingual Draft &rarr; Deterministic Routing &rarr; Notion + Slack Alerting &nbsp;|&nbsp; <a href="/docs" target="_blank">API Docs (Swagger)</a></p>
+  <p class="sub">Webhook Ingestion &rarr; SQLite Idempotency &rarr; DeepSeek Extraction &amp; Multilingual Draft &rarr; Deterministic Routing &rarr; Notion + Slack Alerting &nbsp;|&nbsp; <a href="docs" target="_blank">API Docs (Swagger)</a></p>
 
   <div class="grid">
     <div class="card">
@@ -262,7 +263,7 @@ async function submitTicket() {
   btn.disabled = true;
   status.textContent = "Processing (DeepSeek + Notion/Slack)...";
   try {
-    const res = await fetch("/api/demo", {
+    const res = await fetch("api/demo", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
@@ -292,7 +293,7 @@ async function submitTicket() {
 }
 
 async function loadRecent() {
-  const res = await fetch("/api/recent");
+  const res = await fetch("api/recent");
   const data = await res.json();
   const tbody = document.getElementById("recentBody");
   if (!data.items || !data.items.length) {
